@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,19 +22,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
@@ -90,31 +97,34 @@ private fun ClockApp(clock: ClockModel) {
   var picking by remember { mutableStateOf(false) }
   var askClockOut by remember { mutableStateOf(false) }
   val listState = rememberScalingLazyListState()
+  // A message opens at its first line; the clock list opens on its timer.
+  val messageState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+  val state = screen.state
+  val message = !screen.signedIn || state == null || state.workplaces.isEmpty()
   // Swiping back from the workplace list returns to the clock, not out of the app.
   BackHandler(enabled = picking) { picking = false }
 
   Scaffold(
     timeText = { TimeText() },
-    positionIndicator = { PositionIndicator(scalingLazyListState = listState) },
+    positionIndicator = { PositionIndicator(scalingLazyListState = if (message) messageState else listState) },
   ) {
-    val state = screen.state
     when {
-      !screen.signedIn -> Message(tr("Sign in on your phone"), tr("Open KaamKoRecord on your phone and sign in. Your watch follows."))
-      state == null && screen.problem != null -> Problem(screen.problem!!) { clock.refresh() }
-      state == null -> Box { CircularProgressIndicator() }
-      state.workplaces.isEmpty() -> Message(tr("Workplace"), tr("Add a workplace on your phone first."))
-      picking -> ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-        item { Text(tr("Workplace"), color = Muted, fontSize = 13.sp) }
+      !screen.signedIn -> Message(messageState, tr("Sign in on your phone"), tr("Open KaamKoRecord on your phone and sign in. Your watch follows."))
+      state == null && screen.problem != null -> Problem(messageState, screen.problem!!) { clock.refresh() }
+      state == null -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator() }
+      state.workplaces.isEmpty() -> Message(messageState, tr("Workplace"), tr("Add a workplace on your phone first."))
+      picking -> ClockList(listState) {
+        item { Caption(tr("Workplace"), Muted, 13.sp) }
         items(state.workplaces) { place ->
           Chip(
-            label = { Text(place.name, maxLines = 2) },
+            label = { Text(place.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             onClick = { clock.choose(place.id); picking = false },
             colors = if (place.id == screen.workplace?.id) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
             modifier = Modifier.fillMaxWidth(),
           )
         }
       }
-      else -> ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+      else -> ClockList(listState) {
         val shift = state.shift
         if (shift == null) offShift(screen, state.workplaces.size > 1, onPick = { picking = true }, onClockIn = clock::clockIn)
         else onShift(screen, clock, onClockOut = { askClockOut = true })
@@ -144,7 +154,7 @@ private fun ClockApp(clock: ClockModel) {
 private fun ScalingLazyListScope.offShift(screen: Screen, canPick: Boolean, onPick: () -> Unit, onClockIn: () -> Unit) {
   item {
     Chip(
-      label = { Text(screen.workplace?.name ?: "", maxLines = 1) },
+      label = { Text(screen.workplace?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
       secondaryLabel = if (canPick) ({ Text(tr("Workplace"), color = Muted) }) else null,
       onClick = onPick,
       enabled = canPick,
@@ -160,7 +170,7 @@ private fun ScalingLazyListScope.offShift(screen: Screen, canPick: Boolean, onPi
 private fun ScalingLazyListScope.onShift(screen: Screen, clock: ClockModel, onClockOut: () -> Unit) {
   val shift = screen.state?.shift ?: return
   val onBreak = shift.status == "ON_BREAK"
-  item { Text(shift.workplace?.name ?: "", color = Muted, fontSize = 13.sp, maxLines = 1) }
+  item { Caption(shift.workplace?.name ?: "", Muted, 13.sp, maxLines = 2) }
   item { Timer(onBreak, clock, shift) }
   item {
     if (onBreak) BigChip(tr("End break"), Brand, BrandInk, enabled = !screen.busy, onClick = clock::endBreak)
@@ -183,10 +193,10 @@ private fun Timer(onBreak: Boolean, clock: ClockModel, shift: OpenShift) {
   val caption = if (onBreak) tr("Worked {time}", "time" to hm(clock.workedSeconds()))
     else tr("Since {time}", "time" to (parseInstant(shift.clockIn)?.atZone(ZoneId.systemDefault())
       ?.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)) ?: ""))
-  Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+  Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = textInset())) {
     Text(if (onBreak) tr("On break") else tr("Working"), color = if (onBreak) Warn else Brand, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Text(hms(seconds), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    Text(caption, color = Muted, fontSize = 12.sp)
+    Text(caption, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
   }
 }
 
@@ -204,26 +214,65 @@ private fun BigChip(title: String, fill: Color, ink: Color, enabled: Boolean, on
 
 private fun ScalingLazyListScope.footer(screen: Screen) {
   if (screen.pending.isNotEmpty()) {
-    item { Text(tr("Saved on your watch · Syncing when connected"), color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center) }
+    item { Caption(tr("Saved on your watch · Syncing when connected"), Muted, 11.sp) }
   }
   screen.problem?.let { problem ->
     item {
-      Text(problem, color = Danger, fontSize = 12.sp, textAlign = TextAlign.Center,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+      Caption(problem, Danger, 12.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
   }
 }
 
-/** This week at a glance, under the buttons: hours so far and the cap, amber when close, red when over. */
+/**
+ * This week at a glance, under the buttons: hours so far and the cap, amber
+ * when close, red when over. Small rows of their own, so each one shrinks
+ * and moves in from a round screen's edge as it scrolls, like the buttons do.
+ */
 private fun ScalingLazyListScope.week(screen: Screen, clock: ClockModel) {
   val state = screen.state ?: return
   if (state.weekSeconds == null && state.limit == null) return
-  item { WeekCard(clock, state.limit) }
+  val limit = state.limit
+  item {
+    minuteTick()
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = textInset(), end = textInset()).semantics(mergeDescendants = true) {},
+    ) {
+      Text(tr("This week"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+      clock.weekSeconds()?.let { Text(hm(it), fontSize = 22.sp, fontWeight = FontWeight.SemiBold) }
+    }
+  }
+  if (limit == null) {
+    item { Caption(tr("No hours limit set"), Muted, 11.sp) }
+    return
+  }
+  item {
+    minuteTick()
+    val used = clock.limitUsed() ?: return@item
+    val colour = limitColour(clock)
+    val title = when (limit.period) { "fortnight" -> tr("Fortnightly limit"); "month" -> tr("Monthly limit"); else -> tr("Weekly limit") }
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      modifier = Modifier.fillMaxWidth().padding(start = textInset(), end = textInset()).semantics(mergeDescendants = true) {},
+    ) {
+      Text(title, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+      Text(tr("{used} of {cap}", "used" to hm(used), "cap" to hm(limit.capSeconds)), color = colour, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    }
+  }
+  item {
+    minuteTick()
+    val used = clock.limitUsed() ?: return@item
+    val left = limit.capSeconds - used
+    Caption(if (left >= 0) tr("{time} left", "time" to hm(left)) else tr("{time} over", "time" to hm(-left)), limitColour(clock), 12.sp)
+  }
+  limit.resetsOn?.let { day -> item { Caption(tr("Resets {day}", "day" to day), Muted, 11.sp) } }
 }
 
+private fun limitColour(clock: ClockModel) = when (clock.limitState()) { "over" -> Danger; "close" -> Warn; else -> Muted }
+
+/** Read inside a row that shows hours and minutes, so it draws again every 30 seconds while on screen. */
 @Composable
-private fun WeekCard(clock: ClockModel, limit: Limit?) {
-  // Once a minute is plenty for hours and minutes.
+private fun minuteTick(): Long {
   var tick by remember { mutableLongStateOf(0L) }
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(lifecycle) {
@@ -231,56 +280,76 @@ private fun WeekCard(clock: ClockModel, limit: Limit?) {
       while (true) { tick = System.currentTimeMillis(); delay(30_000) }
     }
   }
-  @Suppress("UNUSED_EXPRESSION") tick
-  val week = clock.weekSeconds()
-  val used = clock.limitUsed()
-  val colour = when (clock.limitState()) { "over" -> Danger; "close" -> Warn; else -> Muted }
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).semantics(mergeDescendants = true) {},
-  ) {
-    Text(tr("This week"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    if (week != null) Text(hm(week), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-    if (limit != null && used != null) {
-      val title = when (limit.period) { "fortnight" -> tr("Fortnightly limit"); "month" -> tr("Monthly limit"); else -> tr("Weekly limit") }
-      val left = limit.capSeconds - used
-      Text(title, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-      Text(tr("{used} of {cap}", "used" to hm(used), "cap" to hm(limit.capSeconds)), color = colour, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-      Text(if (left >= 0) tr("{time} left", "time" to hm(left)) else tr("{time} over", "time" to hm(-left)), color = colour, fontSize = 12.sp)
-      limit.resetsOn?.let { Text(tr("Resets {day}", "day" to it), color = Muted, fontSize = 11.sp) }
-    } else {
-      Text(tr("No hours limit set"), color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
-    }
+  return tick
+}
+
+/**
+ * Every screen is one scrolling list, so nothing is ever cut off by a round
+ * screen's edge, whatever the font size. The list keeps 10% of the width clear
+ * at each side (5.2% is Wear OS's least; at that a full-width button still
+ * pokes past the curve when it rests low on a small watch) and leaves room
+ * above and below so the first and last item can be scrolled to the middle.
+ */
+@Composable
+private fun ClockList(state: ScalingLazyListState, short: Boolean = false, content: ScalingLazyListScope.() -> Unit) {
+  val width = LocalConfiguration.current.screenWidthDp.dp
+  ScalingLazyColumn(
+    state = state,
+    modifier = Modifier.fillMaxSize(),
+    // A short message starts below the time and sits in the middle; the clock
+    // list centres its timer, as Wear OS lists centre their second row.
+    autoCentering = if (short) null else AutoCenteringParams(),
+    verticalArrangement = if (short) Arrangement.spacedBy(4.dp, Alignment.CenterVertically) else Arrangement.spacedBy(4.dp, Alignment.Top),
+    contentPadding = PaddingValues(horizontal = width * 0.10f, vertical = width * 0.18f),
+    // Rows shrink more near the top and bottom, so a button resting at the
+    // edge of a small round screen stays inside the curve.
+    scalingParams = ScalingLazyColumnDefaults.scalingParams(edgeScale = 0.5f, minTransitionArea = 0.55f, maxTransitionArea = 0.75f),
+    content = content,
+  )
+}
+
+/** Plain text sits further in than buttons: a line has square ends, a chip's are round. */
+@Composable
+private fun textInset(): Dp {
+  val config = LocalConfiguration.current
+  return if (config.isScreenRound) config.screenWidthDp.dp * 0.05f else 0.dp
+}
+
+@Composable
+private fun Caption(
+  text: String,
+  colour: Color,
+  size: androidx.compose.ui.unit.TextUnit,
+  modifier: Modifier = Modifier,
+  maxLines: Int = Int.MAX_VALUE,
+  bold: Boolean = false,
+) {
+  Text(
+    text,
+    color = colour,
+    fontSize = size,
+    fontWeight = if (bold) FontWeight.SemiBold else null,
+    textAlign = TextAlign.Center,
+    maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis,
+    modifier = modifier.fillMaxWidth().padding(horizontal = textInset()),
+  )
+}
+
+@Composable
+private fun Message(state: ScalingLazyListState, title: String, text: String) {
+  ClockList(state, short = true) {
+    item { Caption(title, Color.White, 15.sp, bold = true) }
+    item { Caption(text, Muted, 12.sp) }
   }
 }
 
 @Composable
-private fun Message(title: String, text: String) {
-  Column(
-    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-    verticalArrangement = Arrangement.Center,
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    Text(title, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-    Text(text, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+private fun Problem(state: ScalingLazyListState, text: String, retry: () -> Unit) {
+  ClockList(state, short = true) {
+    item { Caption(text, Color.White, 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    item { Chip(label = { Text(tr("Try again")) }, onClick = retry, colors = ChipDefaults.primaryChipColors()) }
   }
-}
-
-@Composable
-private fun Problem(text: String, retry: () -> Unit) {
-  Column(
-    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-    verticalArrangement = Arrangement.Center,
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    Text(text, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    Chip(label = { Text(tr("Try again")) }, onClick = retry, colors = ChipDefaults.primaryChipColors(), modifier = Modifier.padding(top = 8.dp))
-  }
-}
-
-@Composable
-private fun Box(content: @Composable () -> Unit) {
-  Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { content() }
 }
 
 private fun hms(seconds: Long) = "%d:%02d:%02d".format(seconds / 3600, (seconds % 3600) / 60, seconds % 60)

@@ -3,6 +3,7 @@ package com.kiranlama.mywork.wear
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
+import androidx.wear.protolayout.DeviceParametersBuilders
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.DimensionBuilders.sp
@@ -23,15 +24,18 @@ import java.time.Instant
  * Drawn again every minute while a shift runs, and whenever the clock moves.
  */
 class ClockTileService : TileService() {
-
   override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
     Words.lang = Link.lang(this)
     val now = Face.read(this)
     val running = now.state?.shift != null
+    val device = requestParams.deviceConfiguration
+    val screenWidth = device.screenWidthDp.toFloat().takeIf { it > 0 } ?: 192f
+    val round = device.screenShape != DeviceParametersBuilders.SCREEN_SHAPE_RECT
+    val inset = screenWidth * if (round) 0.146f else 0.05f
     val tile = TileBuilders.Tile.Builder()
       .setResourcesVersion(RESOURCES)
       .setFreshnessIntervalMillis(if (running) 60_000 else 15 * 60_000)
-      .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(now)))
+      .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(now, inset)))
       .build()
     return done(tile)
   }
@@ -39,7 +43,7 @@ class ClockTileService : TileService() {
   override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
     done(ResourceBuilders.Resources.Builder().setVersion(RESOURCES).build())
 
-  private fun layout(now: Face.Now): LayoutElementBuilders.LayoutElement {
+  private fun layout(now: Face.Now, insetDp: Float): LayoutElementBuilders.LayoutElement {
     val column = LayoutElementBuilders.Column.Builder()
       .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
     val state = now.state
@@ -60,7 +64,9 @@ class ClockTileService : TileService() {
           column.addContent(text(hm(Face.breakStart(state, now.skew)?.let { Duration.between(it, clock).seconds } ?: 0), 26f, WHITE, bold = true))
         }
         else -> {
-          column.addContent(text(listOfNotNull(tr("Working"), shift.workplace?.name).joinToString(" · "), 14f, BRAND, bold = true))
+          // Reserve vertical space for the timer and hours cap, even for a long workplace name.
+          val heading = listOfNotNull(tr("Working"), shift.workplace?.name).joinToString(" · ")
+          column.addContent(text(heading, 14f, BRAND, bold = true, maxLines = 1))
           column.addContent(text(hm(Face.workStart(state, now.skew)?.let { Duration.between(it, clock).seconds } ?: 0), 26f, WHITE, bold = true))
         }
       }
@@ -88,18 +94,28 @@ class ClockTileService : TileService() {
           .build(),
       )
       .build()
+    // A tile doesn't scroll, so everything stays inside the square that fits a
+    // round screen: 14.6% of the width clear on each side, as Wear OS asks.
+    val inset = dp(insetDp)
     return LayoutElementBuilders.Box.Builder()
       .setWidth(expand())
       .setHeight(expand())
-      .setModifiers(ModifiersBuilders.Modifiers.Builder().setClickable(open).build())
+      .setModifiers(
+        ModifiersBuilders.Modifiers.Builder()
+          .setClickable(open)
+          .setPadding(ModifiersBuilders.Padding.Builder().setStart(inset).setEnd(inset).setTop(inset).setBottom(inset).build())
+          .build(),
+      )
       .addContent(column.build())
       .build()
   }
 
-  private fun text(value: String, size: Float, colour: Int, bold: Boolean = false): LayoutElementBuilders.LayoutElement =
+  private fun text(value: String, size: Float, colour: Int, bold: Boolean = false, maxLines: Int = 3): LayoutElementBuilders.LayoutElement =
     LayoutElementBuilders.Text.Builder()
       .setText(value)
-      .setMaxLines(2)
+      .setMaxLines(maxLines)
+      .setMultilineAlignment(LayoutElementBuilders.TEXT_ALIGN_CENTER)
+      .setOverflow(LayoutElementBuilders.TEXT_OVERFLOW_ELLIPSIZE)
       .setFontStyle(
         LayoutElementBuilders.FontStyle.Builder()
           .setSize(sp(size))
