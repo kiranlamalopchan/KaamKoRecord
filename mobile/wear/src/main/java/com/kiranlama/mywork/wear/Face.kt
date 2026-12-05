@@ -28,6 +28,10 @@ object Face {
     return Now(Link.signedIn(context), state, Duration.ofMillis(prefs.getLong("skew_ms", 0)))
   }
 
+  fun clear(context: Context) {
+    store(context).edit().clear().apply()
+  }
+
   /** A moment on the server's clock, on this watch's clock. */
   fun local(server: Instant, skew: Duration): Instant = server.minus(skew)
 
@@ -85,8 +89,9 @@ object Face {
     update(context)
   }
 
-  /** Ask the watch face and the tile to draw again. */
+  /** Synchronize the Wear OS surfaces with the saved clock. */
   fun update(context: Context) {
+    ShiftActivity.update(context)
     runCatching {
       ComplicationDataSourceUpdateRequester
         .create(context, ComponentName(context, ClockComplicationService::class.java))

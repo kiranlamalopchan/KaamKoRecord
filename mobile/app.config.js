@@ -5,12 +5,10 @@ const profile = process.env.EAS_BUILD_PROFILE || "development";
 // production, production-apk and production-wear (the Wear OS bundle).
 const forStore = profile.startsWith("production");
 
-// One build number for both stores, so an iOS and an Android build of the
-// same release carry the same number. Raise it by one before every store
-// build (both stores refuse a number they have already seen). The version
-// name is shared too: it is app.json's "version", and after a release it
-// must go up as well (App Store Connect closes a version once it is live).
+// The phone builds share a number. Wear OS can ship fixes independently.
+// Raise the relevant number before uploading a new store build.
 const BUILD_NUMBER = 28;
+const WEAR_BUILD_NUMBER = 29;
 
 module.exports = ({ config }) => ({
   ...config,
@@ -25,7 +23,7 @@ module.exports = ({ config }) => ({
   },
   android: {
     ...config.android,
-    versionCode: BUILD_NUMBER,
+    versionCode: profile === "production-wear" ? Math.max(BUILD_NUMBER, WEAR_BUILD_NUMBER) : BUILD_NUMBER,
     // The Firebase file comes from an EAS file secret on a build server; the
     // checked-out copy is for a laptop only and is not in git.
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON || config.android.googleServicesFile,

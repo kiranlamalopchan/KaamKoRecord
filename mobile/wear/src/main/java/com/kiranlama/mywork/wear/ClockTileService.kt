@@ -27,7 +27,7 @@ class ClockTileService : TileService() {
   override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
     Words.lang = Link.lang(this)
     val now = Face.read(this)
-    val running = now.state?.shift != null
+    val running = now.signedIn && now.state?.shift != null
     val device = requestParams.deviceConfiguration
     val screenWidth = device.screenWidthDp.toFloat().takeIf { it > 0 } ?: 192f
     val round = device.screenShape != DeviceParametersBuilders.SCREEN_SHAPE_RECT
@@ -70,7 +70,7 @@ class ClockTileService : TileService() {
           column.addContent(text(hm(Face.workStart(state, now.skew)?.let { Duration.between(it, clock).seconds } ?: 0), 26f, WHITE, bold = true))
         }
       }
-      column.addContent(gap())
+      if (shift == null) column.addContent(gap())
       Face.weekSeconds(state, now.skew, clock)?.let { column.addContent(text("${tr("This week")}: ${hm(it)}", 13f, WHITE)) }
       val limit = state.limit
       val used = Face.limitUsed(state, now.skew, clock)
@@ -80,6 +80,7 @@ class ClockTileService : TileService() {
         column.addContent(text(tr("{used} of {cap}", "used" to hm(used), "cap" to hm(limit.capSeconds)), 13f, colour))
         column.addContent(text(if (left >= 0) tr("{time} left", "time" to hm(left)) else tr("{time} over", "time" to hm(-left)), 12f, colour))
       }
+      if (shift != null) column.addContent(text(tr("Return to shift"), 11f, BRAND, maxLines = 1))
     }
     val open = ModifiersBuilders.Clickable.Builder()
       .setId("open")

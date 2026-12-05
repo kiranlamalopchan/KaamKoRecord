@@ -29,10 +29,12 @@ object Link {
   fun signedIn(context: Context) = token(context) != null && server(context).isNotEmpty()
 
   fun forgetToken(context: Context) {
+    Face.clear(context)
     prefs(context).edit().remove("token").apply()
   }
 
   fun save(context: Context, token: String, server: String, lang: String) {
+    if (Link.token(context) != token.ifEmpty { null } || Link.server(context) != server) Face.clear(context)
     prefs(context).edit()
       .putString("token", token)
       .putString("server", server)

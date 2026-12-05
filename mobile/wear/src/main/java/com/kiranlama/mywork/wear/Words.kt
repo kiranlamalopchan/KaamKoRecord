@@ -18,6 +18,9 @@ object Words {
     "End break" to "ब्रेक सकियो",
     "Working" to "काम गर्दै",
     "On break" to "ब्रेकमा",
+    "Shift timer" to "सिफ्ट टाइमर",
+    "Enable shift alerts" to "सिफ्ट सूचना खोल्नुहोस्",
+    "Return to shift" to "सिफ्टमा फर्कनुहोस्",
     "Cancel" to "रद्द गर्नुहोस्",
     "Workplace" to "कार्यस्थल",
     "Since {time}" to "{time} देखि",
@@ -48,8 +51,10 @@ object Words {
     "Open KaamKoRecord on your watch once." to "घडीमा एक पटक KaamKoRecord खोल्नुहोस्।",
   )
 
-  fun tr(text: String, vararg vars: Pair<String, String>): String {
-    var sentence = if (lang == "ne") ne[text] ?: text else text
+  fun tr(text: String, vararg vars: Pair<String, String>): String = translate(lang, text, *vars)
+
+  fun translate(language: String, text: String, vararg vars: Pair<String, String>): String {
+    var sentence = if (language == "ne") ne[text] ?: text else text
     for ((name, value) in vars) sentence = sentence.replace("{$name}", value)
     return sentence
   }

@@ -1,10 +1,17 @@
 package com.kiranlama.mywork.wear
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -62,6 +70,7 @@ import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.dialog.Alert
 import androidx.wear.compose.material.dialog.Dialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -75,24 +84,63 @@ private val Muted = Color(0xFFA3A3A3)
 
 class MainActivity : ComponentActivity() {
   private val clock: ClockModel by viewModels()
+  private val clockSettings by lazy { getSharedPreferences("clock_settings", MODE_PRIVATE) }
+  private var canShowShiftAlerts by mutableStateOf(false)
+  // This ComponentActivity does not use FragmentActivity or the Fragment library.
+  @SuppressLint("InvalidFragmentVersionForActivityResult")
+  private val requestShiftAlerts = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    refreshShiftAlerts()
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     setContent {
       MaterialTheme(colors = Colors(primary = Brand, onPrimary = BrandInk, error = Danger)) {
-        ClockApp(clock)
+        ClockApp(clock, canShowShiftAlerts, ::enableShiftAlerts)
+      }
+    }
+    lifecycleScope.launch {
+      repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        clock.screen.collect { screen ->
+          if (screen.signedIn && screen.state?.shift != null && !canShowShiftAlerts &&
+            !clockSettings.getBoolean("requested_shift_permission", false)) {
+            enableShiftAlerts()
+          }
+        }
       }
     }
   }
 
   override fun onResume() {
     super.onResume()
+    refreshShiftAlerts()
     clock.refresh()
+  }
+
+  private fun refreshShiftAlerts() {
+    canShowShiftAlerts = ShiftActivity.hasPermission(this)
+    ShiftActivity.update(this)
+  }
+
+  private fun enableShiftAlerts() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    runCatching {
+      if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ||
+        !clockSettings.getBoolean("requested_shift_permission", false)) {
+        clockSettings.edit().putBoolean("requested_shift_permission", true).apply()
+        requestShiftAlerts.launch(Manifest.permission.POST_NOTIFICATIONS)
+      } else {
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+      }
+    }.onFailure {
+      Failures.report(it)
+      Toast.makeText(this, Failures.describe(it), Toast.LENGTH_SHORT).show()
+    }
   }
 }
 
 @Composable
-private fun ClockApp(clock: ClockModel) {
+private fun ClockApp(clock: ClockModel, canShowShiftAlerts: Boolean, enableShiftAlerts: () -> Unit) {
   val screen by clock.screen.collectAsStateWithLifecycle()
   var picking by remember { mutableStateOf(false) }
   var askClockOut by remember { mutableStateOf(false) }
@@ -129,6 +177,9 @@ private fun ClockApp(clock: ClockModel) {
         if (shift == null) offShift(screen, state.workplaces.size > 1, onPick = { picking = true }, onClockIn = clock::clockIn)
         else onShift(screen, clock, onClockOut = { askClockOut = true })
         footer(screen)
+        if (shift != null && !canShowShiftAlerts) {
+          item { Chip(label = { Text(tr("Enable shift alerts")) }, onClick = enableShiftAlerts) }
+        }
         week(screen, clock)
       }
     }
