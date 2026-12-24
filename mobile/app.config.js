@@ -8,7 +8,7 @@ const forStore = profile.startsWith("production");
 // The phone builds share a number. Wear OS can ship fixes independently.
 // Raise the relevant number before uploading a new store build.
 const BUILD_NUMBER = 28;
-const WEAR_BUILD_NUMBER = 29;
+const WEAR_BUILD_NUMBER = 30;
 
 module.exports = ({ config }) => ({
   ...config,

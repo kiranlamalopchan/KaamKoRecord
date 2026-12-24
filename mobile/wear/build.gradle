@@ -41,6 +41,7 @@ android {
 dependencies {
   implementation platform("androidx.compose:compose-bom:2026.09.00")
   implementation "androidx.activity:activity-compose:1.13.0"
+  implementation "androidx.core:core-splashscreen:1.2.0"
   implementation "androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0"
   implementation "androidx.wear.compose:compose-material:1.7.1"
   implementation "androidx.wear.compose:compose-foundation:1.7.1"

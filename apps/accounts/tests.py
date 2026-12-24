@@ -331,6 +331,22 @@ class AccountDeletionTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Deleting your account")
 
+    def test_play_store_deletion_link_works_signed_out(self):
+        self.client.logout()
+        # Play Console links to /privacy/#rights. Browsers handle the fragment.
+        page = self.client.get("/privacy/")
+        self.assertContains(page, '<section id="rights">', count=1)
+        section = page.content.decode().split('<section id="rights">')[1].split("</section>")[0]
+        delete_url = reverse("accounts:delete")
+        self.assertIn(f'href="{delete_url}"', section)
+        self.assertIn('href="#store"', section)
+        self.assertContains(page, 'id="store"')
+        login_url = f'{reverse("login")}?next={delete_url}'
+        self.assertRedirects(self.client.get(delete_url), login_url)
+        response = self.client.post(login_url, {"username": "me", "password": "pw12345678"})
+        self.assertRedirects(response, delete_url)
+        self.assertTrue(User.objects.filter(pk=self.me.pk).exists())
+
     def test_the_terms_page_is_public_and_linked_where_people_sign_up(self):
         self.client.logout()
         resp = self.client.get(reverse("terms"))
