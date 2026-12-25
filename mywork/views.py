@@ -17,6 +17,7 @@ from django.conf import settings
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_safe
 from apps.holidays.services import card_for_user
 from apps.noticeboard.views import board_context, recent_for_hub
 
@@ -105,6 +106,12 @@ def privacy(request):
     at one that never moves: /privacy/.
     """
     return render(request, "privacy.html", {"contact_email": settings.CONTACT_EMAIL, "effective": PRIVACY_EFFECTIVE})
+
+
+@require_safe
+def account_deletion(request):
+    """Public Google Play entry point. Only the authenticated form can delete data."""
+    return render(request, "accounts/deletion_info.html", {"contact_email": settings.CONTACT_EMAIL})
 
 
 def terms(request):

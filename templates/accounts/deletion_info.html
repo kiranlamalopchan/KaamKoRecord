@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Delete your KaamKoRecord account{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Delete your KaamKoRecord account</h1>
+  <p class="page-sub">You can do this on the web without installing the app.</p>
+</div>
+
+<article class="card card__pad legal">
+  <section>
+    <h2>Delete on the web</h2>
+    <p>Sign in to the account you want to delete. Enter your password on the confirmation page and choose <strong>Delete my account</strong>. Deletion is immediate and permanent.</p>
+    <a class="btn btn--primary btn--block" href="{% url 'accounts:delete' %}">{% if request.user.is_authenticated %}Review account deletion{% else %}Sign in to delete your account{% endif %}</a>
+  </section>
+  <section>
+    <h2>Can't sign in?</h2>
+    <p><a href="{% url 'password_reset' %}">Reset your password</a> if you have an email address on your account.</p>
+    {% if contact_email %}
+      <p>If you use Google or Apple sign-in, or have lost access, you can
+        <a href="mailto:{{ contact_email }}?subject=KaamKoRecord%20account%20deletion%20request">request account deletion by email</a>
+        at {{ contact_email }}. Include your KaamKoRecord username so we can verify ownership. Never email your password or a verification code.</p>
+    {% endif %}
+  </section>
+  <section>
+    <h2>Delete in the app</h2>
+    <p>Open <strong>Profile → Settings → Privacy &amp; security → Delete account</strong> and confirm with your password or linked Google or Apple account.</p>
+  </section>
+  <section>
+    <h2>What happens to your data?</h2>
+    <p>Deletion removes your account, profile and photos, work and pay records, catalogues, posts, comments, reactions, stories, friendships, blocks, reports you made, support requests and device tokens.</p>
+    <p>Other members may keep notifications about your comments or reactions until those notifications are 30 days old. Your name is removed. Reports other people made about you remain for moderation without a link to your account.</p>
+    <p><a href="{% url 'privacy' %}#store">Read the KaamKoRecord retention policy</a></p>
+  </section>
+</article>
+{% endblock %}

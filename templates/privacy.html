@@ -22,7 +22,7 @@
       <li>Nothing is sold, shared with advertisers, or used to track you. There is no analytics or advertising software in the app or on the site.</li>
       <li>Your shifts, pay, tax settings, catalogues and contact details are private to you. Posts and stories are shown only to the audience you choose.</li>
       <li>Other members can see your name, photo and whether you are using KaamKoRecord right now — nothing more unless you post it.</li>
-      <li>You can delete your account, and everything in it, at any time from the app or the site.</li>
+      <li>You can <a href="{% url 'account_deletion' %}">delete your KaamKoRecord account</a> at any time from the app or the site.</li>
     </ul>
   </section>
 
@@ -184,6 +184,7 @@
     <p>Deleting your account is immediate and cannot be undone. Review <a href="#store">what we delete and what we keep</a> before you confirm.</p>
     <ul>
       <li><strong>On the web</strong> — <a href="{% url 'accounts:delete' %}">open the account deletion page</a>. Sign in if prompted, enter your password and select <em>Delete my account</em>.</li>
+      <li><strong>Can't sign in?</strong> See <a href="{% url 'account_deletion' %}">other ways to request account deletion</a>.</li>
       <li><strong>In the app</strong> — go to <em>Profile → Settings → Privacy &amp; security → Delete account</em>. Confirm with your password or a linked Google or Apple account.</li>
     </ul>
     <h3>Your other choices and rights</h3>

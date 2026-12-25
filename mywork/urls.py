@@ -41,6 +41,7 @@ urlpatterns = [
     # The link to hand out: a phone goes to its own store (invites, posters, posts).
     path("get/", views.get_app, name="get_app"),
     path("privacy/", views.privacy, name="privacy"),
+    path("delete-account/", views.account_deletion, name="account_deletion"),
     path("terms/", views.terms, name="terms"),
     # Blocking people and reporting posts, and the rules they enforce.
     path("safety/", include("apps.moderation.urls")),

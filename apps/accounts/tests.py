@@ -333,7 +333,28 @@ class AccountDeletionTests(TestCase):
 
     def test_play_store_deletion_link_works_signed_out(self):
         self.client.logout()
-        # Play Console links to /privacy/#rights. Browsers handle the fragment.
+        url = "/delete-account/"
+        self.assertEqual(reverse("account_deletion"), url)
+        with self.settings(CONTACT_EMAIL="help@example.com"):
+            page = self.client.get(url)
+        self.assertContains(page, "Delete your KaamKoRecord account")
+        self.assertContains(page, f'href="{reverse("accounts:delete")}"')
+        self.assertContains(page, 'href="mailto:help@example.com?subject=KaamKoRecord%20account%20deletion%20request"')
+        self.assertContains(page, "30 days")
+        self.assertContains(page, f'href="{reverse("privacy")}#store"')
+        self.assertContains(self.client.get(reverse("privacy")), f'href="{url}"')
+        self.assertEqual(self.client.head(url).status_code, 200)
+
+    def test_public_instructions_cannot_delete_an_account(self):
+        url = reverse("account_deletion")
+        with self.settings(CONTACT_EMAIL=""):
+            self.assertNotContains(self.client.get(url), 'href="mailto:?')
+        self.assertEqual(self.client.post(url, {"password": "pw12345678"}).status_code, 405)
+        self.assertTrue(User.objects.filter(pk=self.me.pk).exists())
+
+    def test_previous_privacy_link_still_works_signed_out(self):
+        self.client.logout()
+        # Older listings link to /privacy/#rights. Browsers handle the fragment.
         page = self.client.get("/privacy/")
         self.assertContains(page, '<section id="rights">', count=1)
         section = page.content.decode().split('<section id="rights">')[1].split("</section>")[0]
